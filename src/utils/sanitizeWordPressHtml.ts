@@ -18,6 +18,15 @@ function copyNode(node: Node, document: Document, context: SanitizerContext): No
   if (!(node instanceof Element)) return null
 
   const tag = node.tagName.toLowerCase()
+  if (tag === 'template') {
+    if (node.id !== 'trustindex-google-widget-html' || !(node instanceof HTMLTemplateElement)) return null
+    const fragment = document.createDocumentFragment()
+    node.content.childNodes.forEach((child) => {
+      const cleanChild = copyNode(child, document, context)
+      if (cleanChild) fragment.append(cleanChild)
+    })
+    return fragment
+  }
   if (blockedTags.has(tag)) return null
   if (tag === 'input' && node.getAttribute('type')?.toLowerCase() === 'hidden') return null
   if (!allowedTags.has(tag)) {

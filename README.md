@@ -8,7 +8,9 @@ Demo multipágina de Molara, construida con React, TypeScript y Vite para GitHub
 
 Los recursos copiados a `public/images/site/` proceden de `1-molara_web_export` y están asociados a URL de imagen del contenido o a imágenes destacadas de WordPress. Las carpetas originales de exportación y WordPress no se modifican. El contenido externo se sanitiza antes de renderizar; los formularios no tienen backend ni envían datos.
 
-La navegación, los títulos de página y los metadatos están localizados para ES/EN. El snapshot publicado solo ofrece el cuerpo de contenido en español; las rutas inglesas conservan ese texto de origen hasta que Molara valide y entregue una traducción editorial.
+La navegación, los títulos, metadatos y cuerpos de contenido están localizados para ES/EN. Las traducciones están en `src/data/english-content.json` y se aplican únicamente en la presentación; el snapshot español permanece intacto como fuente. Los archivos de categoría y autor muestran extractos publicados de cada entrada.
+
+Las reseñas públicas de Trustindex están incluidas en una plantilla HTML inerte del contenido de inicio. Se extraen solo de esa plantilla identificada y se sanitizan como contenido estático; no se ejecutan scripts ni se cargan widgets externos.
 
 ## Desarrollo local
 

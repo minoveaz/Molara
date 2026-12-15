@@ -142,6 +142,11 @@ h1,h2,h3,p { margin-top: 0; }
 .source-content blockquote { margin: 1.5rem 0; padding: .3rem 0 .3rem 1.2rem; border-left: 2px solid var(--accent); color: var(--ink); }
 .source-content table { width: 100%; border-collapse: collapse; }
 .source-content th,.source-content td { padding: .65rem; border: 1px solid var(--line); text-align: left; }
+.source-content .ti-reviews-container-wrapper { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)); gap: 1rem; }
+.source-content .ti-review-item { min-width: 0; padding: 1.25rem; border: 1px solid var(--line); border-radius: 2px; background: var(--white); }
+.source-content .ti-name { margin-bottom: .5rem; color: var(--primary); font-weight: 600; }
+.source-content .ti-verified-review { display: block; margin: .4rem 0; color: var(--muted); font-size: .75rem; }
+.source-content .ti-read-more { display: inline-block; margin-top: .5rem; }
 .source-content input,.source-content select,.source-content textarea { width: 100%; min-height: 46px; padding: .7rem; border: 1px solid var(--line); border-radius: 2px; background: var(--white); color: var(--ink); font: inherit; }
 .source-content input[type="checkbox"],.source-content input[type="radio"] { width: auto; min-height: 0; margin-right: .5rem; }
 .source-content textarea { min-height: 130px; resize: vertical; }

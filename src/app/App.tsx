@@ -4,6 +4,7 @@ import routeTranslations from '../data/route-translations.json'
 import Seo from '../components/Seo'
 import { copy, type Language } from '../i18n/copy'
 import { sanitizeWordPressHtml } from '../utils/sanitizeWordPressHtml'
+import { translateWordPressHtml } from '../utils/translateWordPressHtml'
 
 type PageRecord = (typeof wordpressContent.pages)[number]
 type PostRecord = (typeof wordpressContent.posts)[number]
@@ -152,7 +153,7 @@ function App() {
     return href
   }
   const renderedHtml = (html: string) => ({
-    __html: sanitizeWordPressHtml(html, {
+    __html: sanitizeWordPressHtml(language === 'en' ? translateWordPressHtml(html) : html, {
       resolveAsset: assetHref,
       resolveHref: rewriteHref,
     }),
@@ -217,7 +218,7 @@ function App() {
                       {image && <a className="archive-image-link" href={getHref(postRoute, language)}><img src={image} alt={post.featuredImageAlt || postTitle} loading="lazy" /></a>}
                       <p className="post-date">{formatDate(post.date, language)} <span>·</span> AdminSmile <span>·</span> {language === 'es' ? 'Odontología' : 'Dentistry'}</p>
                       <h2><a href={getHref(postRoute, language)}>{postTitle}</a></h2>
-                      <div className="source-content" dangerouslySetInnerHTML={renderedHtml(post.contentHtml)} />
+                      <div className="source-content" dangerouslySetInnerHTML={renderedHtml(post.excerptHtml || post.contentHtml)} />
                       <a className="text-link" href={getHref(postRoute, language)}>{text.readMore}<span aria-hidden="true"> ↗</span></a>
                     </article>
                   )
