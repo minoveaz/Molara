@@ -1,7 +1,17 @@
-import { useState } from 'react'
 import wordpressContent from '../data/wordpress-content.json'
 import routeTranslations from '../data/route-translations.json'
 import Seo from '../components/Seo'
+import { Button, type SiteLink } from '../components/atoms'
+import {
+  BlogArticleLayout,
+  BlogIndexLayout,
+  ContactPageLayout,
+  ContentPageLayout,
+  PublicLayout,
+  SpecialtyPageLayout,
+} from '../components/layouts'
+import { BlogPostCard } from '../components/molecules'
+import { BlogGrid, ContactFormMount, type Testimonial, TestimonialsMount } from '../components/organisms'
 import { copy, type Language } from '../i18n/copy'
 import { sanitizeWordPressHtml } from '../utils/sanitizeWordPressHtml'
 import { translateWordPressHtml } from '../utils/translateWordPressHtml'
@@ -59,6 +69,7 @@ const routes: SiteRoute[] = [
 const routeByPath = new Map(routes.map((route) => [route.path, route]))
 const routeById = new Map(routes.map((route) => [route.id, route]))
 const basePath = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`
+const appointmentUrl = 'https://wa.link/s2ncrr'
 
 function getLocalPath() {
   let path = window.location.pathname
@@ -121,8 +132,33 @@ function assetHref(sourceUrl: string) {
   return asset ? `${basePath}${asset.replace(/^\/+/, '')}` : undefined
 }
 
+function getTestimonials(html: string, language: Language): Testimonial[] {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const reviewsTemplate = template.content.querySelector<HTMLTemplateElement>('template#trustindex-google-widget-html')
+  if (!reviewsTemplate) return []
+
+  return Array.from(reviewsTemplate.content.querySelectorAll('.ti-review-item')).flatMap((item, index) => {
+    const name = item.querySelector('.ti-name')?.textContent?.trim()
+    const quote = item.querySelector('.ti-review-content')?.textContent?.trim()
+    const sourceVerified = item.querySelector('.ti-verified-review')?.textContent?.trim()
+    const verified = sourceVerified && language === 'en' ? translateWordPressHtml(sourceVerified) : sourceVerified
+    return name && quote && verified ? [{ id: `${index}-${name}`, name, quote, verified }] : []
+  })
+}
+
+function replaceTestimonialTemplate(html: string) {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const reviewsTemplate = template.content.querySelector<HTMLTemplateElement>('template#trustindex-google-widget-html')
+  if (!reviewsTemplate) return html
+  const placeholder = document.createElement('div')
+  placeholder.className = 'testimonial-cards-placeholder'
+  reviewsTemplate.content.replaceChildren(placeholder)
+  return template.innerHTML
+}
+
 function App() {
-  const [menuOpen, setMenuOpen] = useState(false)
   const { language, route } = resolveLocation()
   const text = copy[language]
   const home = routeById.get('home')!
@@ -133,8 +169,27 @@ function App() {
   const specialtyRoutes = routes.filter((item) => item.path.startsWith('/especialidades/') && item.path !== specialties.path)
   const archiveRoutes = routes.filter((item) => item.kind === 'archive')
   const activeRoute = route ?? home
+  const linkFor = (item: SiteRoute): SiteLink => ({ id: item.id, href: getHref(item, language), label: getTitle(item, language) })
+  const homeLink = linkFor(home)
+  const homeSpanishHref = getHref(home, 'es')
+  const homeEnglishHref = getHref(home, 'en')
+  const siteLinks = [home, about, blog, contact].map(linkFor)
+  const specialtyLinks = [specialties, ...specialtyRoutes].map(linkFor)
+  const blogLinks = [blog, ...archiveRoutes].map(linkFor)
   const pageTitle = getTitle(activeRoute, language)
   const description = route ? getDescription(activeRoute, language) : text.notFound
+  const spanishHref = route ? getHref(route, 'es') : getHref(home, 'es')
+  const englishHref = route ? getHref(route, 'en') : getHref(home, 'en')
+  const breadcrumbLinks: SiteLink[] = route && route.id !== 'home'
+    ? [
+      linkFor(home),
+      ...(route.kind === 'post' || route.kind === 'archive'
+        ? [linkFor(blog)]
+        : route.path.startsWith('/especialidades/') && route.id !== specialties.id
+          ? [linkFor(specialties)]
+          : []),
+    ]
+    : []
   const rewriteHref = (href: string) => {
     if (href.startsWith('#') || /^(mailto|tel):/i.test(href)) return href
     if (href.startsWith('/') && !href.startsWith('//')) {
@@ -172,82 +227,113 @@ function App() {
         />
       )}
       {!route && <Seo language={language} path="/" kind="page" title={text.notFound} description={text.notFound} noIndex />}
-      <a className="skip-link" href="#contenido">{text.skipToContent}</a>
-      <header className="site-header">
-        <a className="brand" href={getHref(home, language)} aria-label={language === 'es' ? 'Molara — inicio' : 'Molara — home'} onClick={() => setMenuOpen(false)}>
-          <img src={`${basePath}images/molara-logo.png`} alt="Molara" width="124" height="78" />
-          <span>{language === 'es' ? 'Odontología' : 'Dentistry'} <i>·</i> Bogotá</span>
-        </a>
-        <button className="menu-toggle" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? text.closeMenu : text.menu} onClick={() => setMenuOpen(!menuOpen)}>
-          <span /><span /><span />
-        </button>
-        <nav className={menuOpen ? 'navigation navigation-open' : 'navigation'} aria-label={text.mainNavigation}>
-          <a href={getHref(home, language)} onClick={() => setMenuOpen(false)}>{text.nav.home}</a>
-          <a href={getHref(specialties, language)} onClick={() => setMenuOpen(false)}>{text.nav.specialties}</a>
-          <a href={getHref(about, language)} onClick={() => setMenuOpen(false)}>{text.nav.about}</a>
-          <a href={getHref(blog, language)} onClick={() => setMenuOpen(false)}>{text.nav.blog}</a>
-          <a href={getHref(contact, language)} onClick={() => setMenuOpen(false)}>{text.nav.contact}</a>
-          <div className="language-switch" aria-label={text.language}>
-            <a className={language === 'es' ? 'language-active' : ''} aria-current={language === 'es' ? 'page' : undefined} href={route ? getHref(route, 'es') : getHref(home, 'es')}>ES</a>
-            <span aria-hidden="true">/</span>
-            <a className={language === 'en' ? 'language-active' : ''} aria-current={language === 'en' ? 'page' : undefined} href={route ? getHref(route, 'en') : getHref(home, 'en')}>EN</a>
-          </div>
-          <a className="button button-small" href={getHref(contact, language)} onClick={() => setMenuOpen(false)}>{text.nav.appointment}<span aria-hidden="true"> ↗</span></a>
-        </nav>
-      </header>
-      <main id="contenido">
+      <PublicLayout
+        language={language}
+        homeHref={homeLink.href}
+        spanishHref={spanishHref}
+        englishHref={englishHref}
+        homeSpanishHref={homeSpanishHref}
+        homeEnglishHref={homeEnglishHref}
+        siteLinks={siteLinks}
+        specialtyLinks={specialtyLinks}
+        specialtyLabel={text.nav.specialties}
+        appointmentHref={appointmentUrl}
+        appointmentLabel={text.nav.appointment}
+        languageLabel={text.language}
+        navigationLabel={text.mainNavigation}
+        menuLabel={text.menu}
+        closeMenuLabel={text.closeMenu}
+        footerLabel={text.footer}
+        footerNavigationLabel={text.footerNavigation}
+        blogLinks={blogLinks}
+        backToTopLabel={text.backToTop}
+        skipToContent={text.skipToContent}
+        contact={{
+          addressLabel: language === 'es' ? 'Dirección' : 'Address',
+          address: 'Cra. 17 #89-31, Oficina 802 Edificio Gaia, Bogotá',
+          emailLabel: 'Email',
+          email: 'contacto@smilegroup.com',
+          phoneLabel: language === 'es' ? 'Teléfono' : 'Phone',
+          phones: ['+57 310 8508966', '+57 300 6088818'],
+        }}
+      >
         {route ? (
-          <div className={`route-page route-${route.kind}`}>
-            {route.kind === 'page' ? <h1 className="visually-hidden">{pageTitle}</h1> : (
-              <header className="page-heading">
-                <h1>{pageTitle}</h1>
-                {route.post && <p className="post-date">{formatDate(route.post.date, language)} <span>·</span> <a href={getHref(routeById.get('author-adminsmile')!, language)}>AdminSmile</a> <span>·</span> <a href={getHref(routeById.get('category-odontologia')!, language)}>{language === 'es' ? 'Odontología' : 'Dentistry'}</a></p>}
-              </header>
-            )}
-            {route.kind === 'post' && route.post?.featuredImageUrl && assetHref(route.post.featuredImageUrl) && (
-              <img className="post-featured-image" src={assetHref(route.post.featuredImageUrl)} alt={route.post.featuredImageAlt || pageTitle} />
-            )}
-            {route.kind === 'archive' ? (
-              <div className="archive-list">
-                {wordpressContent.posts.map((post) => {
+          route.kind === 'archive' ? (
+            <BlogIndexLayout breadcrumbs={breadcrumbLinks} breadcrumbLabel={language === 'es' ? 'Ruta de navegación' : 'Breadcrumbs'} title={pageTitle}>
+              <BlogGrid>
+                {wordpressContent.posts.filter((post) => post.status === 'publish').map((post) => {
                   const postRoute = routeById.get(`post-${post.slug}`)!
                   const postTitle = getTitle(postRoute, language)
                   const image = post.featuredImageUrl ? assetHref(post.featuredImageUrl) : undefined
                   return (
-                    <article className="archive-card" key={post.id}>
-                      {image && <a className="archive-image-link" href={getHref(postRoute, language)}><img src={image} alt={post.featuredImageAlt || postTitle} loading="lazy" /></a>}
-                      <p className="post-date">{formatDate(post.date, language)} <span>·</span> AdminSmile <span>·</span> {language === 'es' ? 'Odontología' : 'Dentistry'}</p>
-                      <h2><a href={getHref(postRoute, language)}>{postTitle}</a></h2>
-                      <div className="source-content" dangerouslySetInnerHTML={renderedHtml(post.excerptHtml || post.contentHtml)} />
-                      <a className="text-link" href={getHref(postRoute, language)}>{text.readMore}<span aria-hidden="true"> ↗</span></a>
-                    </article>
+                    <BlogPostCard
+                      key={post.id}
+                      href={getHref(postRoute, language)}
+                      title={postTitle}
+                      date={formatDate(post.date, language)}
+                      author="AdminSmile"
+                      category={language === 'es' ? 'Odontología' : 'Dentistry'}
+                      image={image}
+                      imageAlt={post.featuredImageAlt}
+                      readMore={text.readMore}
+                    >
+                      <div dangerouslySetInnerHTML={renderedHtml(post.excerptHtml || post.contentHtml)} />
+                    </BlogPostCard>
                   )
                 })}
-              </div>
-            ) : route.kind === 'post' && route.post ? (
-              <article className="source-content article-content" dangerouslySetInnerHTML={renderedHtml(route.post.contentHtml)} />
-            ) : route.page ? (
-              <article className="source-content" dangerouslySetInnerHTML={renderedHtml(route.page.contentHtml)} />
-            ) : null}
-          </div>
+              </BlogGrid>
+            </BlogIndexLayout>
+          ) : route.kind === 'post' && route.post ? (
+            <BlogArticleLayout
+              breadcrumbs={breadcrumbLinks}
+              breadcrumbLabel={language === 'es' ? 'Ruta de navegación' : 'Breadcrumbs'}
+              title={pageTitle}
+              metadata={(
+                <>
+                  {formatDate(route.post.date, language)} <span>·</span>{' '}
+                  <a href={getHref(routeById.get('author-adminsmile')!, language)}>AdminSmile</a>
+                  {' '}<span>·</span>{' '}
+                  <a href={getHref(routeById.get('category-odontologia')!, language)}>{language === 'es' ? 'Odontología' : 'Dentistry'}</a>
+                </>
+              )}
+              image={route.post.featuredImageUrl && assetHref(route.post.featuredImageUrl)
+                ? { src: assetHref(route.post.featuredImageUrl)!, alt: route.post.featuredImageAlt || pageTitle }
+                : undefined}
+            >
+              <div dangerouslySetInnerHTML={renderedHtml(route.post.contentHtml)} />
+            </BlogArticleLayout>
+          ) : route.page ? (
+            route.id === contact.id ? (
+              <ContactPageLayout breadcrumbs={breadcrumbLinks} breadcrumbLabel={language === 'es' ? 'Ruta de navegación' : 'Breadcrumbs'} title={pageTitle}>
+                <ContactFormMount
+                  language={language}
+                  html={renderedHtml(route.page.contentHtml.replace(/<form\b[\s\S]*?<\/form>/i, '<div class="contact-form-placeholder"></div>')).__html}
+                />
+              </ContactPageLayout>
+            ) : route.path.startsWith('/especialidades/') && route.id !== specialties.id ? (
+              <SpecialtyPageLayout breadcrumbs={breadcrumbLinks} breadcrumbLabel={language === 'es' ? 'Ruta de navegación' : 'Breadcrumbs'} title={pageTitle}>
+                <article className="source-content" dangerouslySetInnerHTML={renderedHtml(route.page.contentHtml)} />
+              </SpecialtyPageLayout>
+            ) : route.id === 'home' ? (
+              <ContentPageLayout title={pageTitle}>
+                <TestimonialsMount
+                  html={renderedHtml(replaceTestimonialTemplate(route.page.contentHtml)).__html}
+                  reviews={getTestimonials(route.page.contentHtml, language)}
+                />
+              </ContentPageLayout>
+            ) : (
+              <ContentPageLayout breadcrumbs={breadcrumbLinks} breadcrumbLabel={language === 'es' ? 'Ruta de navegación' : 'Breadcrumbs'} title={pageTitle}>
+                <article className="source-content" dangerouslySetInnerHTML={renderedHtml(route.page.contentHtml)} />
+              </ContentPageLayout>
+            )
+          ) : null
         ) : (
           <section className="not-found route-page">
             <h1>{text.notFound}</h1>
-            <a className="button" href={getHref(home, language)}>{text.nav.home}</a>
+            <Button href={getHref(home, language)}>{text.nav.home}</Button>
           </section>
         )}
-      </main>
-      <footer className="site-footer">
-        <a className="footer-brand" href={getHref(home, language)}><img src={`${basePath}images/molara-logo.png`} alt="Molara" width="98" height="62" /></a>
-        <p>{text.footer}</p>
-        <a className="back-top" href="#contenido" aria-label={text.backToTop}>↑</a>
-        <nav className="footer-links" aria-label={text.footerNavigation}>
-          {[home, specialties, ...specialtyRoutes, about, blog, contact, ...archiveRoutes].map((item) => (
-            <a href={getHref(item, language)} key={item.id}>{getTitle(item, language)}</a>
-          ))}
-        </nav>
-        <div className="footer-bottom"><span>© {new Date().getFullYear()} Molara</span><span>Bogotá, Colombia</span><span><a href={getHref(home, 'es')}>ES</a> / <a href={getHref(home, 'en')}>EN</a></span></div>
-      </footer>
+      </PublicLayout>
     </>
   )
 }
