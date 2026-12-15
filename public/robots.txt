@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://minoveaz.github.io/Molara/sitemap.xml
