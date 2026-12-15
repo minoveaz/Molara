@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
 const siteUrl = 'https://minoveaz.github.io/Molara'
+const homeHeroAsset = 'images/site/047_Molara_-4-1.webp'
+const homeHeroWidths = [480, 768, 1200, 1500]
+const homeHeroSizes = '(min-width: 1320px) 490px, (min-width: 960px) 38vw, (min-width: 681px) calc(45vw - 45px), calc(100vw - 116px)'
 const content = JSON.parse(await readFile(join(root, 'src', 'data', 'wordpress-content.json'), 'utf8'))
 const translations = JSON.parse(await readFile(join(root, 'src', 'data', 'route-translations.json'), 'utf8'))
 const assetMap = content.assets
@@ -99,6 +102,24 @@ function canonicalFor(route, language) {
   return `${siteUrl}${path}`
 }
 
+function optimizedAssetPath(path) {
+  return path.replace(/\.(?:jpe?g|png)$/i, '.webp')
+}
+
+function addHomeHeroPreload(html, route, language) {
+  if (route.id !== 'home') return html
+  const assetPrefix = language === 'en' ? '../' : ''
+  const heroUrl = `${assetPrefix}${homeHeroAsset}`
+  const imageSrcSet = homeHeroWidths.map((width) => {
+    const source = width === 1500
+      ? heroUrl
+      : `${assetPrefix}images/site/047_Molara_-4-1-${width}w.webp`
+    return `${source} ${width}w`
+  }).join(', ')
+  const preload = `<link rel="preload" as="image" href="${heroUrl}" imagesrcset="${escapeHtml(imageSrcSet)}" imagesizes="${homeHeroSizes}" fetchpriority="high" />`
+  return html.replace('</head>', `  ${preload}\n  </head>`)
+}
+
 function updateMeta(html, attribute, key, value) {
   const pattern = new RegExp(`<meta\\s+${attribute}="${key}"\\s+content="[^"]*"\\s*\\/?>`, 'i')
   const tag = `<meta ${attribute}="${key}" content="${escapeHtml(value)}" />`
@@ -122,8 +143,9 @@ function outputHtml(route, language) {
   const spanishUrl = canonicalFor(route, 'es')
   const englishUrl = canonicalFor(route, 'en')
   const featuredSource = route.post?.featuredImageUrl
-  const localImage = featuredSource ? assetMap[featuredSource] : undefined
-  const socialImage = localImage ? `${siteUrl}/${localImage.replace(/^\/+/, '')}` : `${siteUrl}/images/molara-team.jpg`
+  const mappedImage = featuredSource ? assetMap[featuredSource] : undefined
+  const localImage = mappedImage ? optimizedAssetPath(mappedImage) : undefined
+  const socialImage = localImage ? `${siteUrl}/${localImage.replace(/^\/+/, '')}` : `${siteUrl}/${homeHeroAsset}`
   let html = template
     .replace(/<html lang="[^"]*">/i, `<html lang="${language === 'es' ? 'es-CO' : 'en'}">`)
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`)
@@ -155,6 +177,7 @@ function outputHtml(route, language) {
     ...(socialImage ? { image: socialImage } : {}),
   }
   html = html.replace('</head>', `  <script type="application/ld+json">${JSON.stringify(pageSchema)}</script>\n  </head>`)
+  html = addHomeHeroPreload(html, route, language)
   return html
 }
 

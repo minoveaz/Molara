@@ -11,7 +11,7 @@ import {
   SpecialtyPageLayout,
 } from '../components/layouts'
 import { BlogPostCard } from '../components/molecules'
-import { BlogGrid, ContactFormMount, type Testimonial, TestimonialsMount } from '../components/organisms'
+import { BlogGrid, ContactFormMount, HomeLanding, type Testimonial } from '../components/organisms'
 import { copy, type Language } from '../i18n/copy'
 import { sanitizeWordPressHtml } from '../utils/sanitizeWordPressHtml'
 import { translateWordPressHtml } from '../utils/translateWordPressHtml'
@@ -70,6 +70,8 @@ const routeByPath = new Map(routes.map((route) => [route.path, route]))
 const routeById = new Map(routes.map((route) => [route.id, route]))
 const basePath = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`
 const appointmentUrl = 'https://wa.link/s2ncrr'
+const homeHeroSourceUrl = 'https://molaraips.com/wp-content/uploads/2025/10/Molara_-4-1.jpg'
+const homeHeroSizes = '(min-width: 1320px) 490px, (min-width: 960px) 38vw, (min-width: 681px) calc(45vw - 45px), calc(100vw - 116px)'
 
 function getLocalPath() {
   let path = window.location.pathname
@@ -125,11 +127,30 @@ function formatDate(value: string, language: Language) {
   return `${month} ${date.getUTCDate()}, ${date.getUTCFullYear()}`
 }
 
-function assetHref(sourceUrl: string) {
+function sourceAssetPath(sourceUrl: string) {
   const normalized = new URL(sourceUrl, 'https://molaraips.com').href
   const sourcePath = new URL(normalized).pathname
-  const asset = assets[sourceUrl] ?? assets[normalized] ?? Object.entries(assets).find(([url]) => new URL(url).pathname === sourcePath)?.[1]
-  return asset ? `${basePath}${asset.replace(/^\/+/, '')}` : undefined
+  return assets[sourceUrl] ?? assets[normalized] ?? Object.entries(assets).find(([url]) => new URL(url).pathname === sourcePath)?.[1]
+}
+
+function optimizedAssetPath(asset: string) {
+  return asset.replace(/\.(?:jpe?g|png)$/i, '.webp').replace(/^\/+/, '')
+}
+
+function assetHref(sourceUrl: string) {
+  const asset = sourceAssetPath(sourceUrl)
+  return asset ? `${basePath}${optimizedAssetPath(asset)}` : undefined
+}
+
+function assetSrcSet(sourceUrl: string, widths: number[], originalWidth: number) {
+  const asset = sourceAssetPath(sourceUrl)
+  if (!asset) return undefined
+  const optimizedAsset = optimizedAssetPath(asset)
+  const variants = widths.map((width) => {
+    const path = optimizedAsset.replace(/\.webp$/i, `-${width}w.webp`)
+    return `${basePath}${path} ${width}w`
+  })
+  return [...variants, `${basePath}${optimizedAsset} ${originalWidth}w`].join(', ')
 }
 
 function getTestimonials(html: string, language: Language): Testimonial[] {
@@ -145,17 +166,6 @@ function getTestimonials(html: string, language: Language): Testimonial[] {
     const verified = sourceVerified && language === 'en' ? translateWordPressHtml(sourceVerified) : sourceVerified
     return name && quote && verified ? [{ id: `${index}-${name}`, name, quote, verified }] : []
   })
-}
-
-function replaceTestimonialTemplate(html: string) {
-  const template = document.createElement('template')
-  template.innerHTML = html
-  const reviewsTemplate = template.content.querySelector<HTMLTemplateElement>('template#trustindex-google-widget-html')
-  if (!reviewsTemplate) return html
-  const placeholder = document.createElement('div')
-  placeholder.className = 'testimonial-cards-placeholder'
-  reviewsTemplate.content.replaceChildren(placeholder)
-  return template.innerHTML
 }
 
 function App() {
@@ -176,6 +186,22 @@ function App() {
   const siteLinks = [home, about, blog, contact].map(linkFor)
   const specialtyLinks = [specialties, ...specialtyRoutes].map(linkFor)
   const blogLinks = [blog, ...archiveRoutes].map(linkFor)
+  const homeHeroImage = assetHref(homeHeroSourceUrl)
+  const homeHeroSrcSet = assetSrcSet(homeHeroSourceUrl, [480, 768, 1200], 1500)
+  if (!homeHeroImage || !homeHeroSrcSet) {
+    throw new Error('The local homepage hero image is missing from the asset map.')
+  }
+  const homeArticles = wordpressContent.posts
+    .filter((post) => post.status === 'publish')
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+    .slice(0, 3)
+    .flatMap((post) => {
+      const postRoute = routeById.get(`post-${post.slug}`)
+      const image = post.featuredImageUrl ? assetHref(post.featuredImageUrl) : undefined
+      return postRoute && image
+        ? [{ id: String(post.id), href: getHref(postRoute, language), title: getTitle(postRoute, language), image, width: 1600, height: 900 }]
+        : []
+    })
   const pageTitle = getTitle(activeRoute, language)
   const description = route ? getDescription(activeRoute, language) : text.notFound
   const spanishHref = route ? getHref(route, 'es') : getHref(home, 'es')
@@ -223,7 +249,9 @@ function App() {
           kind={route.kind}
           title={route.kind === 'page' && route.id === 'home' ? text.metaTitle : `${pageTitle} | Molara`}
           description={description}
-          imageUrl={route.post?.featuredImageUrl ? assets[route.post.featuredImageUrl] : undefined}
+          imageUrl={route.post?.featuredImageUrl && sourceAssetPath(route.post.featuredImageUrl)
+            ? optimizedAssetPath(sourceAssetPath(route.post.featuredImageUrl)!)
+            : undefined}
         />
       )}
       {!route && <Seo language={language} path="/" kind="page" title={text.notFound} description={text.notFound} noIndex />}
@@ -275,6 +303,8 @@ function App() {
                       category={language === 'es' ? 'Odontología' : 'Dentistry'}
                       image={image}
                       imageAlt={post.featuredImageAlt}
+                      imageWidth={1600}
+                      imageHeight={900}
                       readMore={text.readMore}
                     >
                       <div dangerouslySetInnerHTML={renderedHtml(post.excerptHtml || post.contentHtml)} />
@@ -297,7 +327,7 @@ function App() {
                 </>
               )}
               image={route.post.featuredImageUrl && assetHref(route.post.featuredImageUrl)
-                ? { src: assetHref(route.post.featuredImageUrl)!, alt: route.post.featuredImageAlt || pageTitle }
+                ? { src: assetHref(route.post.featuredImageUrl)!, alt: route.post.featuredImageAlt || pageTitle, width: 1600, height: 900 }
                 : undefined}
             >
               <div dangerouslySetInnerHTML={renderedHtml(route.post.contentHtml)} />
@@ -315,10 +345,25 @@ function App() {
                 <article className="source-content" dangerouslySetInnerHTML={renderedHtml(route.page.contentHtml)} />
               </SpecialtyPageLayout>
             ) : route.id === 'home' ? (
-              <ContentPageLayout title={pageTitle}>
-                <TestimonialsMount
-                  html={renderedHtml(replaceTestimonialTemplate(route.page.contentHtml)).__html}
-                  reviews={getTestimonials(route.page.contentHtml, language)}
+              <ContentPageLayout title={pageTitle} hideTitle>
+                <HomeLanding
+                  content={text.homeLanding}
+                  heroImage={{
+                    src: homeHeroImage,
+                    srcSet: homeHeroSrcSet,
+                    sizes: homeHeroSizes,
+                    width: 1500,
+                    height: 844,
+                    alt: language === 'es' ? 'Equipo de Molara' : 'Molara team',
+                  }}
+                  appointmentHref={appointmentUrl}
+                  aboutHref={getHref(about, language)}
+                  specialtiesHref={getHref(specialties, language)}
+                  specialtyLinks={specialtyRoutes.map(linkFor)}
+                  articlesHref={getHref(blog, language)}
+                  articles={homeArticles}
+                  reviews={getTestimonials(route.page.contentHtml, language).slice(0, 3)}
+                  contactHref={getHref(contact, language)}
                 />
               </ContentPageLayout>
             ) : (

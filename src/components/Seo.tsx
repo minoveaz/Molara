@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import type { Language } from '../i18n/copy'
 
 const siteUrl = 'https://minoveaz.github.io/Molara'
-const fallbackImage = `${siteUrl}/images/molara-team.jpg`
+const fallbackImage = `${siteUrl}/images/site/047_Molara_-4-1.webp`
 
 function setMeta(attribute: 'name' | 'property', key: string, value: string) {
   let element = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`)

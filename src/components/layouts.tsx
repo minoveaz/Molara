@@ -117,10 +117,22 @@ function PageFrame({
   )
 }
 
-export function ContentPageLayout({ breadcrumbs, breadcrumbLabel, title, children }: { breadcrumbs?: SiteLink[]; breadcrumbLabel?: string; title: string; children: ReactNode }) {
+export function ContentPageLayout({
+  breadcrumbs,
+  breadcrumbLabel,
+  title,
+  hideTitle = false,
+  children,
+}: {
+  breadcrumbs?: SiteLink[]
+  breadcrumbLabel?: string
+  title: string
+  hideTitle?: boolean
+  children: ReactNode
+}) {
   return (
     <PageFrame className="route-page-content" breadcrumbs={breadcrumbs} currentLabel={title} breadcrumbLabel={breadcrumbLabel}>
-      <h1 className="visually-hidden">{title}</h1>
+      {!hideTitle && <h1 className="visually-hidden">{title}</h1>}
       {children}
     </PageFrame>
   )
@@ -156,7 +168,7 @@ export function BlogArticleLayout({
   breadcrumbLabel?: string
   title: string
   metadata: ReactNode
-  image?: { src: string; alt: string }
+  image?: { src: string; alt: string; width: number; height: number }
   children: ReactNode
 }) {
   return (
@@ -165,7 +177,18 @@ export function BlogArticleLayout({
         <h1>{title}</h1>
         <div className="post-date">{metadata}</div>
       </header>
-      {image && <img className="post-featured-image" src={image.src} alt={image.alt} />}
+      {image && (
+        <img
+          className="post-featured-image"
+          src={image.src}
+          alt={image.alt}
+          width={image.width}
+          height={image.height}
+          loading="eager"
+          decoding="async"
+          fetchPriority="high"
+        />
+      )}
       <article className="source-content article-content">{children}</article>
     </PageFrame>
   )

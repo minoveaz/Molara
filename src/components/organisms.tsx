@@ -1,14 +1,14 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { BrandMark, Button, Checkbox, Container, FormLabel, IconButton, Input, NavLink, Select, Text, TextArea, type SiteLink } from './atoms'
-import { ContactDetail, CtaBanner, FormField, LanguageSwitcher, SectionHeading, SpecialtyCard, TestimonialCard } from './molecules'
+import { BrandMark, Button, Checkbox, Container, FormLabel, IconButton, Input, NavLink, Select, Text, TextArea, TextLink, type SiteLink } from './atoms'
+import { BlogPreviewCard, ContactDetail, CtaBanner, FormField, LanguageSwitcher, SectionHeading, SpecialtyCard, TestimonialCard } from './molecules'
 import { copy, type Language } from '../i18n/copy'
 
 const navigationId = 'main-navigation'
 const specialtiesId = 'specialty-links'
 
-export function SpecialtyGrid({ children }: { children: ReactNode }) {
-  return <div className="specialty-grid">{children}</div>
+export function SpecialtyGrid({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`specialty-grid ${className}`.trim()}>{children}</div>
 }
 
 export function MobileNavigation({
@@ -197,20 +197,124 @@ export function TestimonialsGrid({ reviews }: { reviews: Testimonial[] }) {
   )
 }
 
-export function TestimonialsMount({ html, reviews }: { html: string; reviews: Testimonial[] }) {
-  const containerRef = useRef<HTMLDivElement>(null)
+export type HomeLandingContent = {
+  eyebrow: string
+  title: string
+  intro: string
+  aboutLabel: string
+  appointmentLabel: string
+  specialtiesTitle: string
+  allSpecialtiesLabel: string
+  articlesTitle: string
+  allArticlesLabel: string
+  readMore: string
+  testimonialsTitle: string
+  contactTitle: string
+  contactLabel: string
+}
 
-  useLayoutEffect(() => {
-    const placeholder = containerRef.current?.querySelector<HTMLElement>('.testimonial-cards-placeholder')
-    if (!placeholder) return
-    const root = createRoot(placeholder)
-    root.render(<TestimonialsGrid reviews={reviews} />)
-    return () => root.unmount()
-  }, [html])
+export type HomeArticlePreview = {
+  id: string
+  href: string
+  title: string
+  image: string
+  width: number
+  height: number
+}
 
+export function HomeLanding({
+  content,
+  heroImage,
+  appointmentHref,
+  aboutHref,
+  specialtiesHref,
+  specialtyLinks,
+  articlesHref,
+  articles,
+  reviews,
+  contactHref,
+}: {
+  content: HomeLandingContent
+  heroImage: { src: string; srcSet: string; sizes: string; width: number; height: number; alt: string }
+  appointmentHref: string
+  aboutHref: string
+  specialtiesHref: string
+  specialtyLinks: SiteLink[]
+  articlesHref: string
+  articles: HomeArticlePreview[]
+  reviews: Testimonial[]
+  contactHref: string
+}) {
   return (
-    <div className="homepage-content" ref={containerRef}>
-      <article className="source-content" dangerouslySetInnerHTML={{ __html: html }} />
+    <div className="home-landing">
+      <section className="home-hero" aria-labelledby="home-title">
+        <div className="home-hero-copy">
+          <p className="home-eyebrow">{content.eyebrow}</p>
+          <h1 id="home-title">{content.title}</h1>
+          <p className="home-intro">{content.intro}</p>
+          <div className="home-hero-actions">
+            <Button href={appointmentHref} className="button-small">{content.appointmentLabel}</Button>
+            <TextLink href={aboutHref}>{content.aboutLabel}<span aria-hidden="true"> ↗</span></TextLink>
+          </div>
+        </div>
+        <img
+          className="home-hero-image"
+          src={heroImage.src}
+          srcSet={heroImage.srcSet}
+          sizes={heroImage.sizes}
+          alt={heroImage.alt}
+          width={heroImage.width}
+          height={heroImage.height}
+          loading="eager"
+          decoding="async"
+          fetchPriority="high"
+        />
+      </section>
+
+      <section className="home-section">
+        <div className="home-section-heading">
+          <h2>{content.specialtiesTitle}</h2>
+          <TextLink href={specialtiesHref}>{content.allSpecialtiesLabel}<span aria-hidden="true"> ↗</span></TextLink>
+        </div>
+        <SpecialtyGrid className="home-specialty-grid">
+          {specialtyLinks.map((link) => <SpecialtyCard key={link.id} link={link} className="home-specialty-card" />)}
+        </SpecialtyGrid>
+      </section>
+
+      <section className="home-section home-articles">
+        <div className="home-section-heading">
+          <h2>{content.articlesTitle}</h2>
+          <TextLink href={articlesHref}>{content.allArticlesLabel}<span aria-hidden="true"> ↗</span></TextLink>
+        </div>
+        <div className="home-article-grid">
+          {articles.map((article) => (
+            <BlogPreviewCard
+              key={article.id}
+              href={article.href}
+              title={article.title}
+              image={article.image}
+              width={article.width}
+              height={article.height}
+              readMore={content.readMore}
+            />
+          ))}
+        </div>
+      </section>
+
+      {reviews.length > 0 && (
+        <section className="home-section home-testimonials">
+          <div className="home-section-heading"><h2>{content.testimonialsTitle}</h2></div>
+          <TestimonialsGrid reviews={reviews} />
+        </section>
+      )}
+
+      <section className="home-contact-cta">
+        <h2>{content.contactTitle}</h2>
+        <div>
+          <Button href={appointmentHref} className="button-small">{content.appointmentLabel}</Button>
+          <TextLink href={contactHref}>{content.contactLabel}<span aria-hidden="true"> ↗</span></TextLink>
+        </div>
+      </section>
     </div>
   )
 }

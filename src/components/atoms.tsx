@@ -48,9 +48,19 @@ export function TextLink({ href, children, className = '' }: { href: string; chi
   return <a className={`text-link ${className}`.trim()} href={href}>{children}</a>
 }
 
-export function NavLink({ link, current = false, onClick }: { link: SiteLink; current?: boolean; onClick?: () => void }) {
+export function NavLink({
+  link,
+  current = false,
+  onClick,
+  className = '',
+}: {
+  link: SiteLink
+  current?: boolean
+  onClick?: () => void
+  className?: string
+}) {
   return (
-    <a className="nav-link" href={link.href} aria-current={current ? 'page' : undefined} onClick={onClick}>
+    <a className={`nav-link ${className}`.trim()} href={link.href} aria-current={current ? 'page' : undefined} onClick={onClick}>
       {link.label}
     </a>
   )

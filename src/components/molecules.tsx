@@ -55,9 +55,33 @@ export function FormField({ id, label, children }: { id: string; label: string; 
   )
 }
 
-export function SpecialtyCard({ link, onClick }: { link: SiteLink; onClick?: () => void }) {
+export function SpecialtyCard({ link, onClick, className = '' }: { link: SiteLink; onClick?: () => void; className?: string }) {
+  return <NavLink link={link} onClick={onClick} className={className} />
+}
+
+export function BlogPreviewCard({
+  href,
+  title,
+  image,
+  width,
+  height,
+  readMore,
+}: {
+  href: string
+  title: string
+  image: string
+  width: number
+  height: number
+  readMore: string
+}) {
   return (
-    <NavLink link={link} onClick={onClick} />
+    <article className="blog-preview-card">
+      <a className="blog-preview-image" href={href} tabIndex={-1} aria-hidden="true">
+        <img src={image} alt="" width={width} height={height} loading="lazy" decoding="async" />
+      </a>
+      <h3><a href={href}>{title}</a></h3>
+      <TextLink href={href}>{readMore}<span aria-hidden="true"> ↗</span></TextLink>
+    </article>
   )
 }
 
@@ -69,6 +93,8 @@ export function BlogPostCard({
   category,
   image,
   imageAlt,
+  imageWidth,
+  imageHeight,
   readMore,
   children,
 }: {
@@ -79,19 +105,21 @@ export function BlogPostCard({
   category: string
   image?: string
   imageAlt?: string
+  imageWidth?: number
+  imageHeight?: number
   readMore: string
-  children: ReactNode
+  children?: ReactNode
 }) {
   return (
     <article className="archive-card">
       {image && (
         <a className="archive-image-link" href={href}>
-          <img src={image} alt={imageAlt || title} loading="lazy" />
+          <img src={image} alt={imageAlt || title} width={imageWidth} height={imageHeight} loading="lazy" decoding="async" />
         </a>
       )}
       <p className="post-date">{date} <span>·</span> {author} <span>·</span> {category}</p>
       <h2><a href={href}>{title}</a></h2>
-      <div className="source-content">{children}</div>
+      {children && <div className="source-content">{children}</div>}
       <TextLink href={href}>{readMore}<span aria-hidden="true"> ↗</span></TextLink>
     </article>
   )
