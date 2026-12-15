@@ -66,6 +66,8 @@ function copyNode(node: Node, document: Document, context: SanitizerContext): No
     const source = node.getAttribute('data-src') || node.getAttribute('src') || ''
     const localSource = context.resolveAsset(source)
     if (localSource) cleanElement.setAttribute('src', localSource)
+    if (!node.hasAttribute('loading')) cleanElement.setAttribute('loading', 'lazy')
+    if (!node.hasAttribute('decoding')) cleanElement.setAttribute('decoding', 'async')
   }
 
   if (!voidTags.has(tag)) {
