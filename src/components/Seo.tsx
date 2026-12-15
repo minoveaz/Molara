@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import type { Language } from '../i18n/copy'
 
 const siteUrl = 'https://minoveaz.github.io/Molara'
-const imageUrl = `${siteUrl}/images/molara-team.jpg`
+const fallbackImage = `${siteUrl}/images/molara-team.jpg`
 
 function setMeta(attribute: 'name' | 'property', key: string, value: string) {
   let element = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`)
@@ -14,44 +14,67 @@ function setMeta(attribute: 'name' | 'property', key: string, value: string) {
   element.content = value
 }
 
-function setAlternate(language: string, href: string) {
-  let element = document.head.querySelector<HTMLLinkElement>(`link[rel="alternate"][hreflang="${language}"]`)
+function setLink(rel: string, href: string, hreflang?: string) {
+  const selector = hreflang
+    ? `link[rel="${rel}"][hreflang="${hreflang}"]`
+    : `link[rel="${rel}"]`
+  let element = document.head.querySelector<HTMLLinkElement>(selector)
   if (!element) {
     element = document.createElement('link')
-    element.rel = 'alternate'
-    element.hreflang = language
+    element.rel = rel
+    if (hreflang) element.hreflang = hreflang
     document.head.append(element)
   }
   element.href = href
 }
 
-export default function Seo({ language, title, description }: { language: Language; title: string; description: string }) {
+function canonicalPath(path: string, language: Language) {
+  const localizedPath = language === 'en'
+    ? `/en${path === '/' ? '/' : path}`
+    : path
+  return `${siteUrl}${localizedPath}`
+}
+
+export default function Seo({
+  language,
+  path,
+  kind,
+  title,
+  description,
+  imageUrl,
+  noIndex = false,
+}: {
+  language: Language
+  path: string
+  kind: 'page' | 'post' | 'archive'
+  title: string
+  description: string
+  imageUrl?: string
+  noIndex?: boolean
+}) {
   useEffect(() => {
-    const spanishUrl = `${siteUrl}/`
-    const englishUrl = `${siteUrl}/en/`
+    const spanishUrl = canonicalPath(path, 'es')
+    const englishUrl = canonicalPath(path, 'en')
     const canonicalUrl = language === 'es' ? spanishUrl : englishUrl
+    const socialImage = imageUrl ? new URL(imageUrl, `${siteUrl}/`).href : fallbackImage
 
     document.documentElement.lang = language === 'es' ? 'es-CO' : 'en'
     document.title = title
-    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
-    if (!canonical) {
-      canonical = document.createElement('link')
-      canonical.rel = 'canonical'
-      document.head.append(canonical)
-    }
-    canonical.href = canonicalUrl
-    setAlternate('es-CO', spanishUrl)
-    setAlternate('en', englishUrl)
-    setAlternate('x-default', spanishUrl)
+    setLink('canonical', canonicalUrl)
+    setLink('alternate', spanishUrl, 'es-CO')
+    setLink('alternate', englishUrl, 'en')
+    setLink('alternate', spanishUrl, 'x-default')
     setMeta('name', 'description', description)
+    setMeta('name', 'robots', noIndex ? 'noindex,nofollow' : 'index,follow,max-image-preview:large')
+    setMeta('property', 'og:type', kind === 'post' ? 'article' : 'website')
     setMeta('property', 'og:title', title)
     setMeta('property', 'og:description', description)
     setMeta('property', 'og:url', canonicalUrl)
-    setMeta('property', 'og:image', imageUrl)
+    setMeta('property', 'og:image', socialImage)
     setMeta('name', 'twitter:title', title)
     setMeta('name', 'twitter:description', description)
-    setMeta('name', 'twitter:image', imageUrl)
-  }, [description, language, title])
+    setMeta('name', 'twitter:image', socialImage)
+  }, [description, imageUrl, kind, language, noIndex, path, title])
 
   return null
 }

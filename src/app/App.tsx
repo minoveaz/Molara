@@ -1,98 +1,251 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import wordpressContent from '../data/wordpress-content.json'
+import routeTranslations from '../data/route-translations.json'
 import Seo from '../components/Seo'
 import { copy, type Language } from '../i18n/copy'
+import { sanitizeWordPressHtml } from '../utils/sanitizeWordPressHtml'
 
-function getLanguage(): Language {
-  return window.location.pathname.replace(/\/$/, '').endsWith('/en') || new URLSearchParams(window.location.search).get('lang') === 'en' ? 'en' : 'es'
+type PageRecord = (typeof wordpressContent.pages)[number]
+type PostRecord = (typeof wordpressContent.posts)[number]
+type ArchiveRecord = (typeof wordpressContent.archives)[number]
+type SiteRoute = {
+  id: string
+  path: string
+  title: string
+  kind: 'page' | 'post' | 'archive'
+  page?: PageRecord
+  post?: PostRecord
+  archive?: ArchiveRecord
+}
+type RouteTranslation = { titleEn: string; descriptionEn: string }
+
+const translations = routeTranslations as Record<string, RouteTranslation>
+const assets = wordpressContent.assets as Record<string, string>
+
+function routePath(url: string) {
+  const path = new URL(url).pathname
+  return path.endsWith('/') ? path : `${path}/`
+}
+
+const routes: SiteRoute[] = [
+  ...wordpressContent.pages
+    .filter((page) => page.status === 'publish')
+    .map((page) => ({
+      id: page.slug === 'inicio' ? 'home' : `page-${page.slug}`,
+      path: routePath(page.url),
+      title: page.title,
+      kind: 'page' as const,
+      page,
+    })),
+  ...wordpressContent.posts
+    .filter((post) => post.status === 'publish')
+    .map((post) => ({
+      id: `post-${post.slug}`,
+      path: routePath(post.url),
+      title: post.title,
+      kind: 'post' as const,
+      post,
+    })),
+  ...wordpressContent.archives.map((archive) => ({
+    id: archive.id,
+    path: routePath(archive.url),
+    title: archive.title,
+    kind: 'archive' as const,
+    archive,
+  })),
+]
+
+const routeByPath = new Map(routes.map((route) => [route.path, route]))
+const routeById = new Map(routes.map((route) => [route.id, route]))
+const basePath = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`
+
+function getLocalPath() {
+  let path = window.location.pathname
+  if (basePath !== '/' && path.startsWith(basePath)) {
+    path = `/${path.slice(basePath.length)}`
+  }
+  if (!path.startsWith('/')) path = `/${path}`
+  if (!path.endsWith('/')) path = `${path}/`
+  return path
+}
+
+function resolveLocation() {
+  const localPath = getLocalPath()
+  const language: Language = localPath === '/en/' || localPath.startsWith('/en/') ? 'en' : 'es'
+  const spanishPath = language === 'en' ? `/${localPath.slice(4)}` : localPath
+  const path = spanishPath === '//' ? '/' : spanishPath
+  return { language, route: routeByPath.get(path) ?? null }
+}
+
+function getHref(route: SiteRoute, language: Language) {
+  const localePrefix = language === 'en' ? 'en/' : ''
+  const routeSuffix = route.path === '/' ? '' : route.path.slice(1)
+  return `${basePath}${localePrefix}${routeSuffix}`
+}
+
+function getTitle(route: SiteRoute, language: Language) {
+  return language === 'en' ? translations[route.id]?.titleEn ?? route.title : route.title
+}
+
+function getPlainText(html: string) {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  return (template.content.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+function getDescription(route: SiteRoute, language: Language) {
+  if (language === 'en') {
+    return translations[route.id]?.descriptionEn ?? copy.en.metaDescription
+  }
+  if (route.kind === 'archive') {
+    return route.archive?.kind === 'category'
+      ? 'Publicaciones de odontología de Molara.'
+      : 'Publicaciones de AdminSmile en Molara.'
+  }
+  const html = route.post?.excerptHtml || route.post?.contentHtml || route.page?.contentHtml || ''
+  const text = getPlainText(html)
+  return text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text
+}
+
+function formatDate(value: string, language: Language) {
+  const date = new Date(value)
+  const month = new Intl.DateTimeFormat(language === 'es' ? 'es-CO' : 'en', { month: 'long', timeZone: 'UTC' }).format(date)
+  return `${month} ${date.getUTCDate()}, ${date.getUTCFullYear()}`
+}
+
+function assetHref(sourceUrl: string) {
+  const normalized = new URL(sourceUrl, 'https://molaraips.com').href
+  const sourcePath = new URL(normalized).pathname
+  const asset = assets[sourceUrl] ?? assets[normalized] ?? Object.entries(assets).find(([url]) => new URL(url).pathname === sourcePath)?.[1]
+  return asset ? `${basePath}${asset.replace(/^\/+/, '')}` : undefined
 }
 
 function App() {
-  const [language, setLanguage] = useState<Language>(getLanguage)
   const [menuOpen, setMenuOpen] = useState(false)
+  const { language, route } = resolveLocation()
   const text = copy[language]
-
-  useEffect(() => {
-    const onPopState = () => setLanguage(getLanguage())
-    window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
-  }, [])
-
-  function changeLanguage(nextLanguage: Language) {
-    if (nextLanguage === language) return
-    const nextPath = nextLanguage === 'en' ? `${import.meta.env.BASE_URL}en/` : import.meta.env.BASE_URL
-    window.history.pushState({}, '', nextPath)
-    setLanguage(nextLanguage)
-    setMenuOpen(false)
+  const home = routeById.get('home')!
+  const about = routeById.get('page-sobre-nosotros')!
+  const specialties = routeById.get('page-especialidades')!
+  const blog = routeById.get('page-blog')!
+  const contact = routeById.get('page-contacto')!
+  const specialtyRoutes = routes.filter((item) => item.path.startsWith('/especialidades/') && item.path !== specialties.path)
+  const archiveRoutes = routes.filter((item) => item.kind === 'archive')
+  const activeRoute = route ?? home
+  const pageTitle = getTitle(activeRoute, language)
+  const description = route ? getDescription(activeRoute, language) : text.notFound
+  const rewriteHref = (href: string) => {
+    if (href.startsWith('#') || /^(mailto|tel):/i.test(href)) return href
+    if (href.startsWith('/') && !href.startsWith('//')) {
+      const target = routeByPath.get(routePath(`https://molaraips.com${href}`))
+      return target ? `${getHref(target, language)}${new URL(href, 'https://molaraips.com').hash}` : href
+    }
+    if (!/^https?:\/\//i.test(href)) return href
+    const source = new URL(href)
+    if (source.hostname.replace(/^www\./, '') === 'molaraips.com') {
+      if (source.pathname.startsWith('/wp-content/uploads/')) {
+        return assetHref(source.href) ?? href
+      }
+      const target = routeByPath.get(routePath(source.href))
+      if (target) return `${getHref(target, language)}${source.hash}`
+    }
+    return href
   }
-
-  function closeMenu() {
-    setMenuOpen(false)
-  }
+  const renderedHtml = (html: string) => ({
+    __html: sanitizeWordPressHtml(html, {
+      resolveAsset: assetHref,
+      resolveHref: rewriteHref,
+    }),
+  })
 
   return (
     <>
-      <Seo language={language} title={text.metaTitle} description={text.metaDescription} />
-      <a className="skip-link" href="#contenido">{language === 'es' ? 'Saltar al contenido' : 'Skip to content'}</a>
+      {route && (
+        <Seo
+          language={language}
+          path={route.path}
+          kind={route.kind}
+          title={route.kind === 'page' && route.id === 'home' ? text.metaTitle : `${pageTitle} | Molara`}
+          description={description}
+          imageUrl={route.post?.featuredImageUrl ? assets[route.post.featuredImageUrl] : undefined}
+        />
+      )}
+      {!route && <Seo language={language} path="/" kind="page" title={text.notFound} description={text.notFound} noIndex />}
+      <a className="skip-link" href="#contenido">{text.skipToContent}</a>
       <header className="site-header">
-        <a className="brand" href={`${import.meta.env.BASE_URL}#inicio`} aria-label={language === 'es' ? 'Molara — inicio' : 'Molara — home'} onClick={closeMenu}>
-          <img src={`${import.meta.env.BASE_URL}images/molara-logo.png`} alt="Molara" width="124" height="78" />
+        <a className="brand" href={getHref(home, language)} aria-label={language === 'es' ? 'Molara — inicio' : 'Molara — home'} onClick={() => setMenuOpen(false)}>
+          <img src={`${basePath}images/molara-logo.png`} alt="Molara" width="124" height="78" />
           <span>{language === 'es' ? 'Odontología' : 'Dentistry'} <i>·</i> Bogotá</span>
         </a>
         <button className="menu-toggle" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? text.closeMenu : text.menu} onClick={() => setMenuOpen(!menuOpen)}>
           <span /><span /><span />
         </button>
-        <nav className={menuOpen ? 'navigation navigation-open' : 'navigation'} aria-label={language === 'es' ? 'Navegación principal' : 'Main navigation'}>
-          <a href="#especialidades" onClick={closeMenu}>{text.nav.specialties}</a>
-          <a href="#nosotros" onClick={closeMenu}>{text.nav.about}</a>
-          <a href="#contacto" onClick={closeMenu}>{text.nav.contact}</a>
+        <nav className={menuOpen ? 'navigation navigation-open' : 'navigation'} aria-label={text.mainNavigation}>
+          <a href={getHref(home, language)} onClick={() => setMenuOpen(false)}>{text.nav.home}</a>
+          <a href={getHref(specialties, language)} onClick={() => setMenuOpen(false)}>{text.nav.specialties}</a>
+          <a href={getHref(about, language)} onClick={() => setMenuOpen(false)}>{text.nav.about}</a>
+          <a href={getHref(blog, language)} onClick={() => setMenuOpen(false)}>{text.nav.blog}</a>
+          <a href={getHref(contact, language)} onClick={() => setMenuOpen(false)}>{text.nav.contact}</a>
           <div className="language-switch" aria-label={text.language}>
-            <button type="button" className={language === 'es' ? 'language-active' : ''} aria-pressed={language === 'es'} onClick={() => changeLanguage('es')}>ES</button>
+            <a className={language === 'es' ? 'language-active' : ''} aria-current={language === 'es' ? 'page' : undefined} href={route ? getHref(route, 'es') : getHref(home, 'es')}>ES</a>
             <span aria-hidden="true">/</span>
-            <button type="button" className={language === 'en' ? 'language-active' : ''} aria-pressed={language === 'en'} onClick={() => changeLanguage('en')}>EN</button>
+            <a className={language === 'en' ? 'language-active' : ''} aria-current={language === 'en' ? 'page' : undefined} href={route ? getHref(route, 'en') : getHref(home, 'en')}>EN</a>
           </div>
-          <a className="button button-small" href="#contacto" onClick={closeMenu}>{text.nav.appointment}<span aria-hidden="true"> ↗</span></a>
+          <a className="button button-small" href={getHref(contact, language)} onClick={() => setMenuOpen(false)}>{text.nav.appointment}<span aria-hidden="true"> ↗</span></a>
         </nav>
       </header>
       <main id="contenido">
-        <section className="hero" id="inicio">
-          <div className="hero-copy">
-            <p className="eyebrow"><span className="eyebrow-line" />{text.hero.eyebrow}</p>
-            <h1>{text.hero.title}</h1>
-            <p className="hero-description">{text.hero.body}</p>
-            <a className="button" href="#especialidades">{text.hero.action}<span aria-hidden="true"> ↓</span></a>
-            <p className="hero-note"><span aria-hidden="true">✳</span>{text.hero.note}</p>
+        {route ? (
+          <div className={`route-page route-${route.kind}`}>
+            {route.kind === 'page' ? <h1 className="visually-hidden">{pageTitle}</h1> : (
+              <header className="page-heading">
+                <h1>{pageTitle}</h1>
+                {route.post && <p className="post-date">{formatDate(route.post.date, language)} <span>·</span> <a href={getHref(routeById.get('author-adminsmile')!, language)}>AdminSmile</a> <span>·</span> <a href={getHref(routeById.get('category-odontologia')!, language)}>{language === 'es' ? 'Odontología' : 'Dentistry'}</a></p>}
+              </header>
+            )}
+            {route.kind === 'post' && route.post?.featuredImageUrl && assetHref(route.post.featuredImageUrl) && (
+              <img className="post-featured-image" src={assetHref(route.post.featuredImageUrl)} alt={route.post.featuredImageAlt || pageTitle} />
+            )}
+            {route.kind === 'archive' ? (
+              <div className="archive-list">
+                {wordpressContent.posts.map((post) => {
+                  const postRoute = routeById.get(`post-${post.slug}`)!
+                  const postTitle = getTitle(postRoute, language)
+                  const image = post.featuredImageUrl ? assetHref(post.featuredImageUrl) : undefined
+                  return (
+                    <article className="archive-card" key={post.id}>
+                      {image && <a className="archive-image-link" href={getHref(postRoute, language)}><img src={image} alt={post.featuredImageAlt || postTitle} loading="lazy" /></a>}
+                      <p className="post-date">{formatDate(post.date, language)} <span>·</span> AdminSmile <span>·</span> {language === 'es' ? 'Odontología' : 'Dentistry'}</p>
+                      <h2><a href={getHref(postRoute, language)}>{postTitle}</a></h2>
+                      <div className="source-content" dangerouslySetInnerHTML={renderedHtml(post.contentHtml)} />
+                      <a className="text-link" href={getHref(postRoute, language)}>{text.readMore}<span aria-hidden="true"> ↗</span></a>
+                    </article>
+                  )
+                })}
+              </div>
+            ) : route.kind === 'post' && route.post ? (
+              <article className="source-content article-content" dangerouslySetInnerHTML={renderedHtml(route.post.contentHtml)} />
+            ) : route.page ? (
+              <article className="source-content" dangerouslySetInnerHTML={renderedHtml(route.page.contentHtml)} />
+            ) : null}
           </div>
-          <div className="hero-image-wrap">
-            <img className="hero-image" src={`${import.meta.env.BASE_URL}images/molara-team.jpg`} alt={language === 'es' ? 'Equipo de Molara en el consultorio' : 'The Molara team at the clinic'} width="1600" height="900" fetchPriority="high" />
-            <div className="image-caption"><span>01</span><span>{language === 'es' ? 'Una sonrisa, muchas especialidades' : 'One smile, many specialties'}</span></div>
-          </div>
-          <span className="hero-mark" aria-hidden="true">M.</span>
-        </section>
-        <section className="intro section-pad" aria-labelledby="intro-title">
-          <p className="eyebrow">{text.intro.kicker}</p>
-          <div className="intro-content"><h2 id="intro-title">{text.intro.title}<span>.</span></h2><p>{text.intro.body}</p></div>
-          <div className="intro-rule"><span /><span>{language === 'es' ? 'Cuidado oral en Bogotá' : 'Oral care in Bogotá'}</span><span /></div>
-        </section>
-        <section className="services section-pad" id="especialidades" aria-labelledby="services-title">
-          <div className="section-heading"><div><p className="eyebrow">{text.services.kicker}</p><h2 id="services-title">{text.services.title}</h2></div><p>{text.services.body}</p></div>
-          <div className="service-grid">{text.services.items.map((service, index) => (
-            <article className="service-card" key={service.name}><span className="service-number">0{index + 1}</span><span className="service-arrow" aria-hidden="true">↗</span><h3>{service.name}</h3><p>{service.text}</p></article>
-          ))}</div>
-        </section>
-        <section className="about section-pad" id="nosotros" aria-labelledby="about-title">
-          <div className="about-label"><span className="about-symbol" aria-hidden="true">✳</span><span>{text.about.kicker}</span></div>
-          <div className="about-copy"><h2 id="about-title">{text.about.title}</h2><p>{text.about.body}</p><a className="text-link" href="#contacto">{text.about.action}<span aria-hidden="true"> ↗</span></a></div>
-          <div className="about-phrase">{language === 'es' ? 'Juntos construimos sonrisas' : 'Together, we build smiles'}<span>✳</span></div>
-        </section>
-        <section className="contact section-pad" id="contacto" aria-labelledby="contact-title">
-          <div><p className="eyebrow">{text.contact.kicker}</p><h2 id="contact-title">{text.contact.title}</h2></div>
-          <div className="contact-note"><p>{text.contact.body}</p><span className="pending-badge"><span />{text.contact.status}</span></div>
-        </section>
+        ) : (
+          <section className="not-found route-page">
+            <h1>{text.notFound}</h1>
+            <a className="button" href={getHref(home, language)}>{text.nav.home}</a>
+          </section>
+        )}
       </main>
       <footer className="site-footer">
-        <a className="footer-brand" href={`${import.meta.env.BASE_URL}#inicio`}><img src={`${import.meta.env.BASE_URL}images/molara-logo.png`} alt="Molara" width="98" height="62" /></a>
-        <p>{text.footer}</p><a className="back-top" href="#inicio" aria-label={text.backToTop}>↑</a>
-        <div className="footer-bottom"><span>© {new Date().getFullYear()} Molara</span><span>Bogotá, Colombia</span><span>ES / EN</span></div>
+        <a className="footer-brand" href={getHref(home, language)}><img src={`${basePath}images/molara-logo.png`} alt="Molara" width="98" height="62" /></a>
+        <p>{text.footer}</p>
+        <a className="back-top" href="#contenido" aria-label={text.backToTop}>↑</a>
+        <nav className="footer-links" aria-label={text.footerNavigation}>
+          {[home, specialties, ...specialtyRoutes, about, blog, contact, ...archiveRoutes].map((item) => (
+            <a href={getHref(item, language)} key={item.id}>{getTitle(item, language)}</a>
+          ))}
+        </nav>
+        <div className="footer-bottom"><span>© {new Date().getFullYear()} Molara</span><span>Bogotá, Colombia</span><span><a href={getHref(home, 'es')}>ES</a> / <a href={getHref(home, 'en')}>EN</a></span></div>
       </footer>
     </>
   )
